@@ -518,6 +518,7 @@ export class DesktopAppComponent implements AfterViewInit, OnDestroy {
     () => this.renderer.render(),
   );
   private initialized = false;
+  wheelUnavailable = false;
   private planetaryHourTicket = 0;
   private planetaryHourTimer: ReturnType<typeof setTimeout> | null = null;
   private planetaryHour: {key: string; value: NonNullable<ReturnType<typeof rendererPlanetaryHours>>} | null = null;
@@ -2939,6 +2940,9 @@ export class DesktopAppComponent implements AfterViewInit, OnDestroy {
     // Read-only capability check, distinct from account authentication.
     void this.checkRuntime();
     this.skyTimer = setInterval(() => { void this.skyTick(); }, SKY_REFRESH_MS);
+    this.resizeObserver = new ResizeObserver(() => this.fitStage());
+    this.resizeObserver.observe(this.shell.nativeElement);
+    this.resizeObserver.observe(this.stage.nativeElement);
     try {
       // No network fallback. The selected local image pack is embedded in Tauri.
       GestoreImmagini.configurePublicAssetsBase('/assets/');
@@ -2974,15 +2978,26 @@ export class DesktopAppComponent implements AfterViewInit, OnDestroy {
         }
       });
       this.initialized = true;
-      this.resizeObserver = new ResizeObserver(() => this.fitStage());
-      // Resizing the native Mac window must refit even when the stage was temporarily unchanged.
-      this.resizeObserver.observe(this.shell.nativeElement);
-      this.resizeObserver.observe(this.stage.nativeElement);
       void this.draw();
-      void this.showStartupChart();
-    } catch (error) {
-      this.renderError(error);
+    } catch {
+      this.wheelContextLost();
     }
+    // Chart calculation, the catalogue and sky controls are independent of
+    // the wheel's graphics context. Some Intel WebViews lose it at startup.
+    void this.showStartupChart();
+  }
+  wheelContextLost():void {
+    if(this.destroyed)return;
+    this.wheelUnavailable=true;
+    this.drawGeneration.begin();
+    this.setFixedStarsAnimation(false);
+    this.busy=false;this.ready=false;this.error='';
+    this.cd.markForCheck();
+  }
+  wheelContextRestored():void {
+    if(this.destroyed||!this.initialized)return;
+    this.wheelUnavailable=false;
+    void this.draw();
   }
   get chakraDescription():string|null {
     return this.chakraSector===null ? null : chakraSectorDescription(this.chakraSelected,this.chakraSector);
@@ -3381,6 +3396,7 @@ export class DesktopAppComponent implements AfterViewInit, OnDestroy {
       this.mode==='latitude' ? 'latitudini' : 'carta-astrale'];
   }
   async draw(): Promise<void> {
+    if(this.wheelUnavailable)return;
     const ticket = this.drawGeneration.begin();
     if(ticket === null) return;
     const args = this.chartArguments();

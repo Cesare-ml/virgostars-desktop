@@ -145,7 +145,8 @@
       <section class="chart-stage" #stage [attr.aria-label]="t('chart')"
         [style.background-color]="(view==='chart' || view==='settings') && chartPresentation==='wheel' && activeChart ? chartBackground : null"
         [class.chart-dark]="(view==='chart' || view==='settings') && chartPresentation==='wheel' && activeChart && (chartSkin==='dark' || chartSkin==='dark-bn')">
-        <canvas #canvas class="chart-canvas" aria-hidden="true" (wheel)="zoomAtPointer($event)" [style.visibility]="view==='chart' && chartPresentation==='sky3d' ? 'hidden' : null"></canvas>
+        <canvas #canvas class="chart-canvas" aria-hidden="true" (wheel)="zoomAtPointer($event)" [style.visibility]="view==='chart' && chartPresentation==='sky3d' ? 'hidden' : null"
+          (webglcontextlost)="wheelContextLost()" (webglcontextrestored)="wheelContextRestored()"></canvas>
         <vs-sky-dome *ngIf="view==='chart' && chartPresentation==='sky3d' && activeChart"
           [utcIso]="skyDomeUtcIso" [latMicro]="activeChart.latMicro"
           [lngMicro]="activeChart.lngMicro" [locale]="locale"
@@ -201,7 +202,7 @@
         </section>
 
         <!-- A light DOM view of the same calculated longitudes, never a second wheel renderer. -->
-        <vs-elements-view *ngIf="view==='chart' && activeChart && (chartPresentation==='elements' || chartPresentation==='aspects')"
+        <vs-elements-view *ngIf="view==='chart' && activeChart && (chartPresentation==='elements' || chartPresentation==='aspects' || (wheelUnavailable && chartPresentation==='wheel'))"
           [data]="activeChart.data" [houseSystem]="houseSystem" [locale]="locale"
           [theme]="theme" [aspects]="matrixAspectRows" [presentation]="chartPresentation==='aspects' ? 'aspects' : 'elements'"
           [showDodecatemoria]="showDodecatemoria" (toggleDodecatemoria)="toggleDodecatemoria()"
@@ -210,9 +211,9 @@
 
 
         <div class="chart-toolbar chart-toolbar-left" [hidden]="view==='chart' && chartPresentation==='sky3d'" role="toolbar" [attr.aria-label]="t('chart')">
-          <button type="button" class="toolbar-button" *ngIf="chartPresentation==='wheel'" [disabled]="!ready||busy" [attr.aria-label]="t('zoom.out')" (click)="zoom(-1)">−</button>
-          <button type="button" class="toolbar-button" *ngIf="chartPresentation==='wheel'" [disabled]="!ready||busy" [attr.aria-label]="t('zoom.in')" (click)="zoom(1)">+</button>
-          <button type="button" class="toolbar-button fit-button" *ngIf="chartPresentation==='wheel'" [disabled]="!ready||busy" (click)="fitChart()">{{t('zoom.fit')}}</button>
+          <button type="button" class="toolbar-button" *ngIf="chartPresentation==='wheel' && !wheelUnavailable" [disabled]="!ready||busy" [attr.aria-label]="t('zoom.out')" (click)="zoom(-1)">−</button>
+          <button type="button" class="toolbar-button" *ngIf="chartPresentation==='wheel' && !wheelUnavailable" [disabled]="!ready||busy" [attr.aria-label]="t('zoom.in')" (click)="zoom(1)">+</button>
+          <button type="button" class="toolbar-button fit-button" *ngIf="chartPresentation==='wheel' && !wheelUnavailable" [disabled]="!ready||busy" (click)="fitChart()">{{t('zoom.fit')}}</button>
           <button type="button" class="toolbar-button fit-button" *ngIf="activeChart && mode==='transits'"
             [disabled]="busy||calcBusy" (click)="showTransits()">{{t('transits.refresh')}}</button>
           <button type="button" class="toolbar-button sky-live" *ngIf="isSkyActive && mode==='natal'" [class.live]="skyLive"
@@ -222,10 +223,12 @@
           </button>
         </div>
         <div class="chart-toolbar chart-toolbar-right" [hidden]="view==='chart' && chartPresentation==='sky3d'">
-          <span class="status-message" role="status" *ngIf="chartPresentation==='wheel'" [class.quiet]="status !== 'exporting' && status !== 'exported'">{{t(status)}}</span>
+          <span class="status-message" role="status" *ngIf="chartPresentation==='wheel' && !wheelUnavailable" [class.quiet]="status !== 'exporting' && status !== 'exported'">{{t(status)}}</span>
+          <button type="button" class="toolbar-button fit-button" *ngIf="wheelUnavailable && chartPresentation==='wheel' && activeChart && !activeChart.timeUnknown"
+            [disabled]="busy || calcBusy" (click)="toggleSkyDome()">{{locale==='it' ? 'Modalità compatibile · Apri Cielo 3D' : 'Compatibility mode · Open 3D Sky'}}</button>
           <button type="button" class="toolbar-button fit-button" *ngIf="activeChart && activeChart.kind === 'chart' && activeChart.archiveId === null"
             [disabled]="archiveBusy || calcBusy" (click)="saveActiveChart()">{{t('chart.save')}}</button>
-          <button type="button" class="export-button" *ngIf="chartPresentation==='wheel'" [disabled]="!ready||busy" (click)="exportPng()">{{t('export')}}</button>
+          <button type="button" class="export-button" *ngIf="chartPresentation==='wheel' && !wheelUnavailable" [disabled]="!ready||busy" (click)="exportPng()">{{t('export')}}</button>
         </div>
 
         <div class="chart-message" *ngIf="busy && chartPresentation==='wheel'" aria-hidden="true">{{t(status)}}</div>
@@ -720,11 +723,17 @@
         (settingsChange)="onFixedStarSettingsChanged($event)" (saveStarDefaults)="saveStarsAsDefault($event)"></vs-chart-settings>
       <aside class="star-panel" *ngIf="fixedStarToolsActive" [attr.aria-label]="t('stars.title')" aria-live="polite">
         <small class="star-status" *ngIf="!fixedStarsBusy && !fixedStarsError && !fixedStarCatalogIsSample && loadedStarCount">
-          {{loadedStarCount}} {{locale==='it' ? 'stelle caricate. La ruota mostra i contatti attivi.' : 'stars loaded. The wheel shows active contacts.'}}
+          {{loadedStarCount}} {{locale==='it' ? 'stelle caricate.' : 'stars loaded.'}}
+          <ng-container *ngIf="!wheelUnavailable">{{locale==='it' ? 'La ruota mostra i contatti attivi.' : 'The wheel shows active contacts.'}}</ng-container>
         </small>
         <small class="star-status" *ngIf="fixedStarCatalogIsSample">{{t('stars.sample')}}</small>
         <small class="star-status" *ngIf="fixedStarsBusy">{{t('stars.loading')}}</small>
         <small class="star-status" *ngIf="fixedStarsError">{{t('stars.unavailable')}}</small>
+        <select *ngIf="wheelUnavailable && loadedStarCount" class="small-control wide" [attr.aria-label]="t('stars.title')"
+          (change)="fixedStarSelected=+$any($event.target).value || null" [value]="fixedStarSelected || ''">
+          <option value="">{{locale==='it' ? 'Contatti stellari' : 'Star contacts'}}</option>
+          <option *ngFor="let contact of fixedStarContacts" [value]="contact.star.id">{{contact.star.name}}</option>
+        </select>
         <article class="star-card" *ngIf="selectedFixedStar as item">
           <header class="star-card-header">
             <span class="star-card-mark" aria-hidden="true">✦</span>

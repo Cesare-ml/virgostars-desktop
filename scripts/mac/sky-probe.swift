@@ -5,11 +5,8 @@ import WebKit
 final class Probe: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let status = message.body as? String else { return }
-        if status == "unavailable" {
-            print("::warning::This macOS runner has no WebGL 2 context. The interactive sky test was skipped.")
-            exit(0)
-        }
-        print("WKWebView sky probe: " + String(status.prefix(180)))
+        print("WKWebView sky probe: " + String(status.prefix(340)))
+        if status.hasPrefix("INFO ") { return }
         exit(status.hasPrefix("PASS ") ? 0 : 1)
     }
 }
@@ -33,7 +30,7 @@ window.contentView = view
 window.makeKeyAndOrderFront(nil)
 app.activate(ignoringOtherApps: true)
 view.load(URLRequest(url: URL(string: origin + "/")!))
-DispatchQueue.main.asyncAfter(deadline: .now() + 80) {
+DispatchQueue.main.asyncAfter(deadline: .now() + 125) {
     print("WKWebView sky probe timed out")
     exit(1)
 }

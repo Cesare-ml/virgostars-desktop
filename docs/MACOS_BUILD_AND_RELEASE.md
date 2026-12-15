@@ -15,8 +15,11 @@ cielo sui dati del pacchetto, con cartella utente temporanea. Usa una cartella
 di build pulita, perché il manifest dei dati e la revisione di Charts sono
 cambiati. Dopo il caricamento degli artefatti, una WKWebView temporanea apre
 il frontend compilato su loopback con le risposte native del test. Verifica
-conteggio, ricerca, dimensioni del canvas, zoom e vista sferica. Se il runner
-non espone WebGL 2, la prova grafica viene segnalata come saltata nel log.
+conteggio, ricerca, dimensioni del canvas, zoom e vista sferica anche se il
+runner perde il contesto WebGL 2. In modalità compatibile la vista del cielo
+proietta la stessa scena Three.js su Canvas 2D. In assenza di WebGL per la
+ruota vengono mostrati gli elementi del tema con un elenco dei contatti
+stellari selezionabili. Zoom della ruota ed esportazione PNG richiedono WebGL.
 Il test usa un collegamento simulato con Tauri. Non avvia l'app installata.
 Sul Mac controllare anche il cambio monitor,
 lo zoom con trackpad, la ricerca di Sirius, il clic al centro e il passaggio

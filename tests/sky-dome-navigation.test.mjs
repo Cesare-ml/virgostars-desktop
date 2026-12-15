@@ -25,6 +25,49 @@ test('Retina uses a separate drawing buffer and the CSS viewport aspect at 1x an
   } finally {if(original===undefined)delete globalThis.window;else globalThis.window=original;}
 });
 
+test('a failed wheel context still loads the chart and leaves sky navigation enabled',async()=>{
+  const app=Object.create(DesktopAppComponent.prototype);
+  const saved=[globalThis.document,globalThis.ResizeObserver];
+  let loaded=0,stopped=0;
+  Object.assign(app,{initialized:false,destroyed:false,busy:true,ready:true,
+    wheelUnavailable:false,cd:{markForCheck(){}},drawGeneration:{begin(){}},
+    setFixedStarsAnimation(active){if(!active)stopped++;},
+    onAccountChange(){},account:{restore(){}},checkStyles(){},checkRuntime(){},
+    shell:{nativeElement:{}},stage:{nativeElement:{}},fitStage(){},
+    renderer:{inizializzaGraficoRender(){throw Error('WebGL 2 unavailable');}},
+    showStartupChart(){loaded++;}});
+  try{
+    globalThis.document={documentElement:{}};
+    globalThis.ResizeObserver=class{observe(){}};
+    app.ngAfterViewInit();
+    assert.equal(loaded,1);
+    assert.equal(app.wheelUnavailable,true);
+    assert.equal(app.busy,false);
+    assert.equal(app.ready,false);
+    assert.equal(stopped,1);
+    await app.draw();
+    assert.equal(app.busy,false);
+  }finally{
+    clearInterval(app.skyTimer);clearTimeout(app.welcomeTimer);
+    if(saved[0]===undefined)delete globalThis.document;else globalThis.document=saved[0];
+    if(saved[1]===undefined)delete globalThis.ResizeObserver;else globalThis.ResizeObserver=saved[1];
+  }
+});
+
+test('the software sky scales its own buffer when there is no renderer',()=>{
+  const viewer=Object.create(SkyDomeComponent.prototype);
+  const original=globalThis.window;
+  const surface={};
+  Object.assign(viewer,{software:true,softwareCanvas:{nativeElement:surface},renderer:null,
+    viewport:{nativeElement:{clientWidth:941,clientHeight:643}},camera:{updateProjectionMatrix(){}},draw(){}});
+  try{
+    globalThis.window={devicePixelRatio:2};
+    viewer.resize();
+    assert.equal(viewer.camera.aspect,941/643);
+    assert.deepEqual(surface,{width:1882,height:1286});
+  }finally{if(original===undefined)delete globalThis.window;else globalThis.window=original;}
+});
+
 test('returning to a cached star chart cancels the later pending chart and clears busy',async()=>{
   const app=Object.create(DesktopAppComponent.prototype);
   const chart={id:1,utcIso:'2026-12-15T21:00:00.000Z',timeZone:'UTC',latMicro:1,lngMicro:2};

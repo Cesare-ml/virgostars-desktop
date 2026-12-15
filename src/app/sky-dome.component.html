@@ -3,7 +3,8 @@
   [attr.aria-label]="word('title')">
   <div #viewport class="sky3d-viewport" tabindex="0" role="region"
     [attr.aria-label]="word('skyHelp')" (keydown)="onKeyDown($event)">
-    <canvas #skyCanvas aria-hidden="true"></canvas>
+    <canvas #skyCanvas aria-hidden="true" [style.opacity]="software ? 0 : 1"></canvas>
+    <canvas #softwareCanvas class="sky3d-software" aria-hidden="true" [style.display]="software ? 'block' : 'none'"></canvas>
     @for (label of starLabels; track label.name) {
       <span class="sky3d-star-label" aria-hidden="true" [style.left.px]="label.x" [style.top.px]="label.y">{{label.name}}</span>
     }

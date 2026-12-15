@@ -1,12 +1,15 @@
 // Injected only into a disposable local WKWebView, before Angular starts.
 function skyProbe(chart, sky) {
   const report = status => window.webkit.messageHandlers.skyProbe.postMessage(status);
+  const info=message=>report('INFO '+String(message).replace(/[\r\n]/g,' ').slice(0,320));
+  document.addEventListener('webglcontextlost',()=>info('GL context lost'),true);
   const $ = selector => document.querySelector(selector);
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function waitFor(name, read) {
-    for (let i=0; i<120; ++i) {
+    for (let i=0; i<350; ++i) {
       const value=read();
-      if(value)return value;
+      if(value){info(name+' ready at '+performance.now());return value;}
+      if(i===120)info('waiting for '+name+', canvases '+document.querySelectorAll('canvas').length);
       await delay(100);
     }
     throw Error(name);
@@ -21,19 +24,29 @@ function skyProbe(chart, sky) {
   }};
   document.addEventListener('DOMContentLoaded',async()=>{
     try {
-      if(!document.createElement('canvas').getContext('webgl2'))return report('unavailable');
-      const stars=await waitFor('wheel control',()=>
-        $('.stage-tool-actions button:enabled:has(use[href="#tool-stars"])'));
+      info('DOM ready '+performance.now()+' '+innerWidth+' '+innerHeight);
+      const stars=await waitFor('wheel control',()=>{
+        const button=$('.stage-tool-actions use[href="#tool-stars"]')?.closest('button');
+        return button&&!button.disabled&&$('.workspace:not([inert])')&&button;
+      });
       stars.click();
       await waitFor('wheel count',()=>$('.star-status')?.textContent.includes('971'));
       const open=await waitFor('sky control',()=>$('button:enabled[title="Cielo 3D"],button:enabled[title="3D Sky"]'));
       open.click();
       await waitFor('sky data',()=>$('.sky3d-planet-dock'));
-      const c=$('.sky3d-viewport canvas');
+      const c=$('.sky3d-viewport canvas:first-child');
+      await delay(800);
+      const fallback=$('.sky3d-software');
+      const visible=fallback.clientWidth>0?fallback:c;
+      info('active renderer '+(visible===c?'WebGL':'Canvas'));
       await waitFor('canvas size',()=>c.clientWidth>200 && c.clientHeight>200 &&
         c.clientWidth===c.parentElement.clientWidth && c.clientHeight===c.parentElement.clientHeight &&
-        c.width===Math.floor(c.clientWidth*Math.min(devicePixelRatio,2)) &&
-        c.height===Math.floor(c.clientHeight*Math.min(devicePixelRatio,2)));
+        visible.width===Math.floor(c.clientWidth*Math.min(devicePixelRatio,2)) &&
+        visible.height===Math.floor(c.clientHeight*Math.min(devicePixelRatio,2)));
+      if(visible===fallback){
+        const pixels=visible.getContext('2d').getImageData(0,0,visible.width,visible.height).data;
+        if(!pixels.some((v,i)=>i%4===3&&v>30))throw Error('empty compatible renderer');
+      }
       $('.sky3d-search-accordion summary').click();
       const input=$('#sky3d-star-search');
       input.value='HIP 32349';

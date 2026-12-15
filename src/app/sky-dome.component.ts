@@ -8,6 +8,7 @@ import {calculateSkyDome} from './native/sky-dome';
 import type {SkyDomeData, SkyDomePoint, SkyDomeResult, SkyHouseGrid} from './native/sky-dome-contract';
 import {validOverlay, type SkyOverlayPolyline} from './sky-dome-geometry';
 import {SkyDomeLens} from './sky-dome-fisheye';
+import {paintSkyCanvas} from './sky-dome-canvas';
 import {
   clampedSkyFov, normalizePitch, skyCameraFrame, skyFisheyeWorldRay,
   skyScreenPoint, skyWorldVector, SKY_FISHEYE_START_DEG,
@@ -148,6 +149,8 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
   @Output() settingsRequested=new EventEmitter<void>();
   @ViewChild('viewport',{static:true}) private viewport!:ElementRef<HTMLDivElement>;
   @ViewChild('skyCanvas',{static:true}) private skyCanvas!:ElementRef<HTMLCanvasElement>;
+  @ViewChild('softwareCanvas',{static:true}) private softwareCanvas!:ElementRef<HTMLCanvasElement>;
+  software=false;
   private readonly cd=inject(ChangeDetectorRef);
   private scene:THREE.Scene|null=null;
   private camera:THREE.PerspectiveCamera|null=null;
@@ -371,29 +374,31 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
       this.camera=new THREE.PerspectiveCamera(75,1,0.1,180);
       // Angular must own the canvas so scoped CSS sizes it in logical pixels.
       // A dynamically appended canvas inherits its Retina backing size instead.
-      this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,canvas:this.skyCanvas.nativeElement,powerPreference:'low-power'});
-      this.renderer.setClearColor(0x000000,0);
-      // Constrain the cubemap size to the GPU's actual capability, with
-      // perspective fallback on devices that cannot support a cube target.
-      const gl=this.renderer.getContext();
-      const maximum=Number(gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE));
-      const side:256|512|1024|0=maximum>=1024?1024:maximum>=512?512:maximum>=256?256:0;
-      if(side){
-        try{this.skyLens=new SkyDomeLens(side);}
-        catch{this.fisheyeUnavailable=true;}
-      }else{
-        this.fisheyeUnavailable=true;
+      const canvas=this.skyCanvas.nativeElement;
+      try{
+        const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,powerPreference:'low-power'});
+        if(!gl||gl.isContextLost())throw Error('WebGL unavailable');
+        this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,canvas:this.skyCanvas.nativeElement,context:gl,powerPreference:'low-power'});
+        this.renderer.setClearColor(0x000000,0);
+        const maximum=Number(gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE));
+        const side:256|512|1024|0=maximum>=1024?1024:maximum>=512?512:maximum>=256?256:0;
+        if(side){
+          try{this.skyLens=new SkyDomeLens(side);}
+          catch{this.fisheyeUnavailable=true;}
+        }else this.fisheyeUnavailable=true;
+      }catch{
+        this.software=true;
       }
-      this.renderer.domElement.addEventListener('pointerdown',this.pointerDown);
-      this.renderer.domElement.addEventListener('pointermove',this.pointerMove);
-      this.renderer.domElement.addEventListener('pointerup',this.pointerUp);
-      this.renderer.domElement.addEventListener('pointercancel',this.pointerCancel);
-      this.renderer.domElement.addEventListener('wheel',this.wheel,{passive:false});
-      this.renderer.domElement.addEventListener('gesturestart',this.pinchStart,{passive:false});
-      this.renderer.domElement.addEventListener('gesturechange',this.pinchChange,{passive:false});
-      this.renderer.domElement.addEventListener('gestureend',this.pinchEnd,{passive:false});
-      this.renderer.domElement.addEventListener('webglcontextlost',this.contextLost);
-      this.renderer.domElement.addEventListener('webglcontextrestored',this.contextRestored);
+      canvas.addEventListener('pointerdown',this.pointerDown);
+      canvas.addEventListener('pointermove',this.pointerMove);
+      canvas.addEventListener('pointerup',this.pointerUp);
+      canvas.addEventListener('pointercancel',this.pointerCancel);
+      canvas.addEventListener('wheel',this.wheel,{passive:false});
+      canvas.addEventListener('gesturestart',this.pinchStart,{passive:false});
+      canvas.addEventListener('gesturechange',this.pinchChange,{passive:false});
+      canvas.addEventListener('gestureend',this.pinchEnd,{passive:false});
+      canvas.addEventListener('webglcontextlost',this.contextLost);
+      canvas.addEventListener('webglcontextrestored',this.contextRestored);
       this.buildScaffold();
       this.buildCardinalLabels();
       this.buildEquator();
@@ -418,7 +423,7 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     if(this.frame)cancelAnimationFrame(this.frame);
     this.observer?.disconnect();
     this.resolution?.removeEventListener('change',this.watchResolution);
-    const canvas=this.renderer?.domElement;
+    const canvas=this.skyCanvas?.nativeElement;
     if(canvas){
       canvas.removeEventListener('pointerdown',this.pointerDown);
       canvas.removeEventListener('pointermove',this.pointerMove);
@@ -1041,11 +1046,21 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     this.resize();
   };
   private resize():void {
-    if(!this.camera||!this.renderer)return;
+    if(!this.camera||(!this.renderer&&!this.software))return;
     const w=Math.max(1,this.viewport.nativeElement.clientWidth);
     const h=Math.max(1,this.viewport.nativeElement.clientHeight);
     // Keep multisampling bounded on external displays and when moving between displays.
     const ratio=Math.min(2,window.devicePixelRatio||1,Math.sqrt(8_388_608/(w*h)));
+    if(this.software){
+      const surface=this.softwareCanvas.nativeElement;
+      const width=Math.floor(w*ratio),height=Math.floor(h*ratio);
+      if(surface.width!==width)surface.width=width;
+      if(surface.height!==height)surface.height=height;
+      this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
+      this.draw(false);
+      return;
+    }
+    if(!this.renderer)return;
     const canvas=this.renderer.domElement;
     if(canvas.width===Math.floor(w*ratio)&&canvas.height===Math.floor(h*ratio)&&
       this.renderer.getPixelRatio()===ratio&&this.camera.aspect===w/h)return;
@@ -1055,10 +1070,15 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
   }
   private draw(sceneChanged=true):void {
     if(sceneChanged)this.skyLens?.invalidate();
-    if(!this.renderer||!this.scene||!this.camera||this.frame)return;
+    if((!this.renderer&&!this.software)||!this.scene||!this.camera||this.frame)return;
     this.frame=requestAnimationFrame(()=>{
       this.frame=0;
-      if(this.renderer&&this.scene&&this.camera&&!this.webglFailed){
+      if(this.scene&&this.camera&&this.software&&!this.webglFailed){
+        try{
+          paintSkyCanvas(this.softwareCanvas.nativeElement,this.scene,this.camera,this.yaw,this.pitch,this.showGround);
+          this.positionStarLabels();
+        }catch{this.webglFailed=true;this.status='webgl_error';this.cd.markForCheck();}
+      }else if(this.renderer&&this.scene&&this.camera&&!this.webglFailed){
         try{
           if(this.skyLens)this.skyLens.render(this.renderer,this.scene,this.camera);
           else this.renderer.render(this.scene,this.camera);
@@ -1072,9 +1092,9 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
             this.camera.fov=Math.min(this.camera.fov,84);
             this.camera.updateProjectionMatrix();
             try{this.renderer.render(this.scene,this.camera);}
-            catch{this.webglFailed=true;this.status='webgl_error';}
+            catch{this.useSoftware();}
           }else{
-            this.webglFailed=true;this.status='webgl_error';
+            this.useSoftware();
           }
           this.cd.markForCheck();
         }
@@ -1084,7 +1104,7 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
   private pointerDown=(event:PointerEvent):void=>{
     if(event.button!==0)return;
     this.pointer={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,dragged:false};
-    this.renderer?.domElement.setPointerCapture(event.pointerId);
+    this.skyCanvas.nativeElement.setPointerCapture(event.pointerId);
   };
   private pointerMove=(event:PointerEvent):void=>{
     if(!this.pointer)return;
@@ -1098,7 +1118,7 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
   private pointerUp=(event:PointerEvent):void=>{
     const drag=this.pointer?.dragged??true;
     this.pointer=null;
-    if(this.renderer?.domElement.hasPointerCapture(event.pointerId))this.renderer.domElement.releasePointerCapture(event.pointerId);
+    if(this.skyCanvas.nativeElement.hasPointerCapture(event.pointerId))this.skyCanvas.nativeElement.releasePointerCapture(event.pointerId);
     if(!drag)this.pick(event);
   };
   private pointerCancel=():void=>{this.pointer=null;};
@@ -1124,13 +1144,21 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     this.cd.markForCheck();
   };
   private pinchEnd=(event:Event):void=>{event.preventDefault();this.pinchFov=null;};
+  private useSoftware():void {
+    this.software=true;
+    this.fisheyeUnavailable=false;
+    this.resize();
+    this.cd.markForCheck();
+  }
   private contextLost=(event:Event):void=>{
     event.preventDefault();this.pointer=null;this.pinchFov=null;
-    this.webglFailed=true;this.status='webgl_error';this.cd.markForCheck();
+    this.useSoftware();
     this.releaseGpuResources();
   };
   private contextRestored=():void=>{
     if(this.destroyed||!this.renderer)return;
+    this.software=false;
+    this.fisheyeUnavailable=!this.skyLens;
     this.webglFailed=false;
     this.resize();
     if(this.data){this.status='ready';this.draw();}
@@ -1138,8 +1166,8 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     this.cd.markForCheck();
   };
   private pick(event:PointerEvent):void {
-    if(!this.camera||!this.renderer)return;
-    const bounds=this.renderer.domElement.getBoundingClientRect();
+    if(!this.camera)return;
+    const bounds=this.skyCanvas.nativeElement.getBoundingClientRect();
     if(bounds.width<=0||bounds.height<=0)return;
     const ndc=new THREE.Vector2(
       ((event.clientX-bounds.left)/bounds.width)*2-1,

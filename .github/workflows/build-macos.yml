@@ -104,5 +104,5 @@ jobs:
           with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
               threading.Thread(target=server.serve_forever, daemon=True).start()
               subprocess.run(['swift', 'scripts/mac/sky-probe.swift', str(server.server_port),
-                              os.environ['RUNNER_TEMP']], timeout=150, check=True)
+                              os.environ['RUNNER_TEMP']], timeout=240, check=True)
           PY
