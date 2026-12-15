@@ -2,7 +2,7 @@
 // No account, private catalogue, network services or user data are involved.
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdtempSync, readFileSync, readdirSync, rmdirSync, unlinkSync} from 'node:fs';
+import {copyFileSync, constants, mkdtempSync, readFileSync, readdirSync, rmdirSync, unlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
@@ -38,6 +38,10 @@ try {
   assert.equal(sky.data.stars.length,DOWNLOADS.stars.count);
   assert.equal(findSkyStars(sky.data.stars,'Regulus')[0].catalogId,49669);
   assert.equal(findSkyStars(sky.data.stars,'HIP 32349')[0].id,'Sirius');
+  // Only the two synthetic responses are needed for the isolated WebKit test.
+  if(process.env.SKY_PROBE_DIR)for(const name of ['chart.json','sky.json']){
+    copyFileSync(join(output,name),join(process.env.SKY_PROBE_DIR,'probe-'+name),constants.COPYFILE_EXCL);
+  }
   console.log('Mounted DMG verified. Chart and sky both decoded',sky.data.stars.length,'stars on',process.arch);
 } finally {
   run('hdiutil',['detach',volume]);

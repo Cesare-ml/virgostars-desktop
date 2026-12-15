@@ -80,6 +80,8 @@ jobs:
 
       - name: Test offline stars and sky against mounted DMG resources
         shell: bash
+        env:
+          SKY_PROBE_DIR: ${{ runner.temp }}
         run: node --experimental-strip-types scripts/mac/verify-mounted-sky.mjs
 
       - name: Upload unsigned DMG, checksum and build report
@@ -91,3 +93,16 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+      - name: Check the built sky viewer in native WKWebView
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import functools, http.server, os, subprocess, threading
+          handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory='dist/desktop/browser')
+          with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+              threading.Thread(target=server.serve_forever, daemon=True).start()
+              subprocess.run(['swift', 'scripts/mac/sky-probe.swift', str(server.server_port),
+                              os.environ['RUNNER_TEMP']], timeout=150, check=True)
+          PY

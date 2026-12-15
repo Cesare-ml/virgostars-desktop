@@ -767,6 +767,9 @@ export class DesktopAppComponent implements AfterViewInit, OnDestroy {
   }
   checkStyles(): void {
     if (this.destroyed) return;
+    // The wheel is deliberately hidden behind the sky. A resize here would
+    // report a false CSS failure that may persist when the wheel returns.
+    if (this.view === 'chart' && this.chartPresentation === 'sky3d') return;
     this.styleStatus = probeDesktopLayout({
       shell: this.shell.nativeElement,
       workspace: this.workspace.nativeElement,

@@ -13,7 +13,12 @@ La procedura manuale controlla l'hash del catalogo nell'app, monta il DMG in
 sola lettura e prova i comandi nativi e i decodificatori della ruota e del
 cielo sui dati del pacchetto, con cartella utente temporanea. Usa una cartella
 di build pulita, perché il manifest dei dati e la revisione di Charts sono
-cambiati. I test sono bloccanti. Sul Mac controllare anche il cambio monitor,
+cambiati. Dopo il caricamento degli artefatti, una WKWebView temporanea apre
+il frontend compilato su loopback con le risposte native del test. Verifica
+conteggio, ricerca, dimensioni del canvas, zoom e vista sferica. Se il runner
+non espone WebGL 2, la prova grafica viene segnalata come saltata nel log.
+Il test usa un collegamento simulato con Tauri. Non avvia l'app installata.
+Sul Mac controllare anche il cambio monitor,
 lo zoom con trackpad, la ricerca di Sirius, il clic al centro e il passaggio
 tra prospettiva e vista sferica. La build manuale produce ancora due DMG
 con firma ad hoc, senza notarizzazione o aggiornamento automatico.

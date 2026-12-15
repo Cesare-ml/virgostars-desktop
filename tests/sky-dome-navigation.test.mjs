@@ -45,6 +45,9 @@ test('opening 3D navigation keeps the selected location and steps the local cloc
   let changes=0;app.scheduleNavRecompute=()=>changes++;
   app.toggleSkyDome();
   assert.equal(app.chartPresentation,'sky3d');assert.equal(app.skyLive,false);
+  app.styleStatus='active';
+  app.checkStyles();
+  assert.equal(app.styleStatus,'active');
   assert.equal(app.nav.current.timeZone,'Europe/Rome');assert.equal(app.nav.current.placeName,'Luogo fittizio');
   assert.equal(app.adjustNav('hour',1),true);assert.equal(changes,1);
   assert.equal(app.nav.current.utcMs,Date.parse('2026-05-12T13:00:00Z'));

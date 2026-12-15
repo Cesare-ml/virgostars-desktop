@@ -433,28 +433,33 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     }
     ++this.zodiacGeneration;
     ++this.markerGeneration;
-    if(this.scene)this.disposeTree(this.scene);
-    for(const texture of this.markerTextures)texture.dispose();
+    this.releaseGpuResources();
     this.markerTextures=[];
-    for(const texture of this.portraitTextures.values())texture.dispose();
     this.portraitTextures.clear();
-    this.sparkleTexture?.dispose();
     this.sparkleTexture=null;
-    this.selectionTexture?.dispose();
     this.selectionTexture=null;
-    for(const texture of this.houseTextures)texture.dispose();
     this.houseTextures=[];
-    for(const texture of this.angleTextures)texture.dispose();
     this.angleTextures=[];
-    for(const texture of this.zodiacTextures)texture.dispose();
     this.zodiacTextures=[];
-    for(const texture of this.compassTextures)texture.dispose();
     this.compassTextures=[];
-    this.skyLens?.dispose();
     this.skyLens=null;
     this.renderer?.dispose();
     this.renderer?.forceContextLoss();
     this.renderer=null;this.scene=null;this.camera=null;this.targets=[];
+  }
+  private releaseGpuResources():void {
+    // Three.js rebuilds GPU objects from the CPU scene on the next render.
+    // Detach its old disposal listeners before it initializes a new GL context.
+    if(this.scene)this.disposeTree(this.scene);
+    for(const texture of this.markerTextures)texture.dispose();
+    for(const texture of this.portraitTextures.values())texture.dispose();
+    this.sparkleTexture?.dispose();
+    this.selectionTexture?.dispose();
+    for(const texture of this.houseTextures)texture.dispose();
+    for(const texture of this.angleTextures)texture.dispose();
+    for(const texture of this.zodiacTextures)texture.dispose();
+    for(const texture of this.compassTextures)texture.dispose();
+    this.skyLens?.dispose();
   }
   private async load():Promise<void> {
     const ticket=++this.generation;
@@ -1122,6 +1127,7 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
   private contextLost=(event:Event):void=>{
     event.preventDefault();this.pointer=null;this.pinchFov=null;
     this.webglFailed=true;this.status='webgl_error';this.cd.markForCheck();
+    this.releaseGpuResources();
   };
   private contextRestored=():void=>{
     if(this.destroyed||!this.renderer)return;
