@@ -11,14 +11,15 @@ export function findSkyStars(stars:readonly SkyDomePoint[],query:string,limit=8)
   if(typeof query!=='string'||query.length>80||!Number.isSafeInteger(limit)||limit<1||limit>32)return [];
   const wanted=fold(query);
   if(wanted.length<2||wanted.length>60)return [];
-  const hip=wanted.match(/^hip\s*([0-9]+)$/)?.[1];
-  const candidates=stars.filter(star=>typeof star.id==='string' && (fold(star.id).includes(wanted) ||
-    (hip!==undefined && star.ephemerisSource==='Hipparcos I/311' && String(star.catalogId)===hip)));
+  const hip=wanted.match(/^hip\s*0*([0-9]+)$/)?.[1];
+  const exactHip=(star:SkyDomePoint)=>hip!==undefined && star.ephemerisSource==='Hipparcos I/311'
+    && String(star.catalogId)===hip;
+  const candidates=stars.filter(star=>typeof star.id==='string' && (exactHip(star)||fold(star.id).includes(wanted)));
   return candidates
     .sort((a,b)=>{
       const aName=fold(a.id),bName=fold(b.id);
-      const rankA=aName===wanted?0:aName.startsWith(wanted)?1:2;
-      const rankB=bName===wanted?0:bName.startsWith(wanted)?1:2;
+      const rankA=exactHip(a)||aName===wanted?0:aName.startsWith(wanted)?1:2;
+      const rankB=exactHip(b)||bName===wanted?0:bName.startsWith(wanted)?1:2;
       return rankA-rankB ||
         (a.magnitude??99)-(b.magnitude??99) ||
         a.id.localeCompare(b.id,'it');

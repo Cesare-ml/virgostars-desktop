@@ -37,6 +37,13 @@ test('HIP numbers resolve named stars without treating website IDs as HIP',()=>{
   const other={id:'Other',catalogId:32349,ephemerisSource:null};
   assert.deepEqual(findSkyStars([other,source],'hip 32349'),[source]);
   assert.deepEqual(findSkyStars([other,source],'HIP32349'),[source]);
+  // Caph has a proper name while another label literally starts with "HIP 746".
+  const caph={...source,id:'Caph',catalogId:746};
+  const prefix={...source,id:'HIP 74666',catalogId:74666};
+  for(const query of ['HIP 746','hip000746','Caph']){
+    assert.equal(findSkyStars([prefix,caph],query,1)[0],caph);
+  }
+  assert.deepEqual(findSkyStars([prefix],'HIP 746'),[prefix]);
 });
 
 test('the Angular template owns the canvas targeted by its scoped sizing rules',()=>{
