@@ -1,5 +1,12 @@
 # Fixed stars: local prototype
 
+**macOS 0.0.7 preview.** The Mac bundle supplies its own [public Hipparcos
+subset](../third-party/hipparcos/README.md) at the existing resource path.
+The optional `hipparcos` flag identifies HIP numbers and suppresses unrelated
+website links. An entry without this flag keeps the original Desktop ID
+semantics. The wheel filters contacts, while the dome can search all supplied
+stars. The Sirius example below is used only when there is no catalogue.
+
 Status: prototype. With DE441 configured, Desktop can compute an explicitly
 prepared private catalogue and render contacts with visible natal points and
 axes. When that catalogue is absent the default is a single-star Sirius

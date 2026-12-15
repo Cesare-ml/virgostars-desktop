@@ -48,7 +48,9 @@ test('3D markers use generated portraits without placing glyph badges over plane
   assert.match(source,/createPlanetPortrait\(id\)/);
   assert.doesNotMatch(source,/celestialGlyphUrl\(point\.id\)/);
   assert.match(source,/skyFacingPlane\(portrait/);
-  assert.match(source,/this\.vec\(star\.azimuthNorthEastDeg,star\.altitudeDeg,99\.2\)/);
+  assert.match(source,/skyWorldVector\(star\.azimuthNorthEastDeg,star\.altitudeDeg\)/);
+  assert.match(source,/skyScreenPoint\(vector,camera\.aspect,camera\.fov,frame\)/);
+  assert.match(html,/class="sky3d-star-label"/);
   assert.match(source,/skyFacingPlane\(texture/);
   assert.match(html,/toggleLayer\('starLabels'\)/);
   assert.match(html,/toggleLayer\('zodiacGrid'\)/);

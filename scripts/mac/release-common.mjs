@@ -1,11 +1,15 @@
 // Cross-platform, pure macOS release rules. No network, filesystem writes or secrets.
 export const REPO = 'Cesare-ml/virgostars-desktop';
 export const PINNED = Object.freeze({
-  'astrological-charts': 'cc77cbe14ce8c60a15493f9ce95937a988bf88e7',
+  'astrological-charts': '9f007f8162d1e9897656a8b7b54d24753a8679a7',
   'astrological-functions': 'e9b87011178bd2f4ae6795c5d92480e3d659afd1',
   'astrological-assets': '03e5671fd45595f7560e1a779e8b92c66a9922c6'
 });
 export const DOWNLOADS = Object.freeze({
+  stars: Object.freeze({
+    sha256: 'bd05dfd36dbf33130343aaf9adf5764e31ded63b15140b65eeb3c867ca5f30f9',
+    count: 971
+  }),
   cities: Object.freeze({
     url: 'https://github.com/Cesare-ml/virgostars-desktop/releases/download/places-20261112-v2/world-cities.zip',
     sha256: 'b27c5d268deca8a20c58e1ff3c9a3d275b11ab38471d8a78915965649b8a2b64',

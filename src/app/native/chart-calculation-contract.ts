@@ -48,7 +48,7 @@ export type ChartSnapshotV1 = Readonly<{
 export type ChartProviderV1 = Readonly<{id: string; engineVersion: string}>;
 
 export type SolarDayV1 = Readonly<{sunriseJdUt: number; sunsetJdUt: number; nextSunriseJdUt: number}>;
-export type FixedStarV1 = Readonly<{id:number; name:string; longitudeDeg:number; latitudeDeg:number; magnitude:number | null; trueAltitudeDeg:number; azimuthSouthWestDeg:number; approximate:boolean; constellation:string | null; interpretations:Readonly<Record<string,string>>}>;
+export type FixedStarV1 = Readonly<{id:number; hipparcos?:boolean; name:string; longitudeDeg:number; latitudeDeg:number; magnitude:number | null; trueAltitudeDeg:number; azimuthSouthWestDeg:number; approximate:boolean; constellation:string | null; interpretations:Readonly<Record<string,string>>}>;
 export type ChartRequestV1 = Readonly<{utcIso: string; latMicro: number; lngMicro: number; includeSolarEvents?: boolean; includePreviousNewMoon?:boolean; includeFixedStars?:boolean}>;
 
 export type ChartCalculationResult =
@@ -238,7 +238,9 @@ export function decodeChartResponse(raw: unknown, historical = false): DecodedRe
         if (typeof approximate !== 'boolean') throw new Error(PROTOCOL_ERROR);
         const constellationRaw = Object.getOwnPropertyDescriptor(star, 'constellation') ? field(star,'constellation') : null;
         if (constellationRaw !== null && (typeof constellationRaw !== 'string' || constellationRaw.length > 160 || /[\x00-\x1f\x7f]/.test(constellationRaw))) throw new Error(PROTOCOL_ERROR);
-        return Object.freeze({id, name, longitudeDeg:circle(field(star, 'longitudeDeg')),
+        const hipparcos = Object.hasOwn(star,'hipparcos') ? field(star,'hipparcos') : false;
+        if (typeof hipparcos !== 'boolean') throw new Error(PROTOCOL_ERROR);
+        return Object.freeze({id, name, ...(hipparcos ? {hipparcos} : {}), longitudeDeg:circle(field(star, 'longitudeDeg')),
           latitudeDeg:finite(field(star, 'latitudeDeg'), -90, 90), magnitude:magnitudeRaw === null ? null : finite(magnitudeRaw, -10, 20), approximate,
           trueAltitudeDeg:finite(field(star, 'trueAltitudeDeg'), -90, 90), azimuthSouthWestDeg:circle(field(star, 'azimuthSouthWestDeg')),
           constellation:constellationRaw as string | null, interpretations:Object.freeze(interpretations)});

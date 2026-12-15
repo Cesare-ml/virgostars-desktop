@@ -19,6 +19,7 @@ const build=(overrides={})=>({
   releaseEligible:false,
   datasets:{
     cityArchiveSha256:DOWNLOADS.cities.sha256,
+    fixedStarsSha256:DOWNLOADS.stars.sha256,fixedStarsCount:DOWNLOADS.stars.count,
     de441BaseSha256:DOWNLOADS.de441.sha256,eventArchiveSha256:EVENT_ARCHIVE_SHA256
   },
   artifacts:[{file:'VirgoStars-Desktop-0.0.2-macos-arm64.dmg',bytes:512,sha256:'b'.repeat(64)}],
@@ -55,6 +56,8 @@ test('only matching ad-hoc, original-glyph, read-only artifacts pass the CI repo
     {sourceCommit:'c'.repeat(40)},
     {datasets:{...valid.datasets,de441BaseSha256:'0'.repeat(64)}},
     {datasets:{...valid.datasets,eventArchiveSha256:'0'.repeat(64)}},
+    {datasets:{...valid.datasets,fixedStarsSha256:'0'.repeat(64)}},
+    {datasets:{...valid.datasets,fixedStarsCount:1}},
     {artifacts:[{...valid.artifacts[0],file:'../../bad.dmg'}]},
     {arch:'x64'},
     {nativeTarget:'x86_64-apple-darwin'}

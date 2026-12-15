@@ -107,7 +107,7 @@
             <span class="nav-label">{{modeLabel(item)}}</span>
           </button>
           <button type="button" class="nav-item" [class.selected]="view==='chart' && chartPresentation==='sky3d'"
-            [disabled]="!activeChart || activeChart.timeUnknown || calcBusy" [attr.aria-pressed]="view==='chart' && chartPresentation==='sky3d'"
+            [disabled]="!activeChart || activeChart.timeUnknown || busy || calcBusy" [attr.aria-pressed]="view==='chart' && chartPresentation==='sky3d'"
             [attr.title]="locale==='it' ? 'Cielo 3D' : '3D Sky'" (click)="toggleSkyDome()">
             <span class="nav-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-7 7-7 11 0 18M12 3c7 7 7 11 0 18M7 6l10 12"/></g></svg></span>
             <span class="nav-label">{{locale==='it' ? 'Cielo 3D' : '3D Sky'}}</span>
@@ -718,7 +718,10 @@
       <button type="button" class="toolbar-button selected" *ngIf="fixedStarToolsActive" [disabled]="fixedStarsBusy" (click)="toggleFixedStars()"><svg class="tool-icon" aria-hidden="true"><use href="#tool-stars"></use></svg>{{t('stars.disable')}}</button>
       <vs-chart-settings *ngIf="fixedStarToolsActive" [starsOnly]="true" [locale]="locale" [settings]="chartSettings" [disabled]="busy || calcBusy" [starsSaveStatus]="fixedStarSaveStatus"
         (settingsChange)="onFixedStarSettingsChanged($event)" (saveStarDefaults)="saveStarsAsDefault($event)"></vs-chart-settings>
-      <aside class="star-panel" *ngIf="fixedStarToolsActive && (fixedStarsBusy || fixedStarsError || fixedStarCatalogIsSample || selectedFixedStar)" [attr.aria-label]="t('stars.title')" aria-live="polite">
+      <aside class="star-panel" *ngIf="fixedStarToolsActive" [attr.aria-label]="t('stars.title')" aria-live="polite">
+        <small class="star-status" *ngIf="!fixedStarsBusy && !fixedStarsError && !fixedStarCatalogIsSample && loadedStarCount">
+          {{loadedStarCount}} {{locale==='it' ? 'stelle caricate. La ruota mostra i contatti attivi.' : 'stars loaded. The wheel shows active contacts.'}}
+        </small>
         <small class="star-status" *ngIf="fixedStarCatalogIsSample">{{t('stars.sample')}}</small>
         <small class="star-status" *ngIf="fixedStarsBusy">{{t('stars.loading')}}</small>
         <small class="star-status" *ngIf="fixedStarsError">{{t('stars.unavailable')}}</small>
@@ -741,7 +744,8 @@
             <span *ngIf="item.dodecatemoriaConjunctions.length">{{t('stars.dodecatemoriaConjunctions')}} <strong>{{namesOf(item.dodecatemoriaConjunctions)}}</strong></span>
           </div>
           <div class="star-card-interpretation" *ngFor="let interpretation of fixedStarInterpretations"><strong>{{planetLabel(interpretation.name)}}<ng-container *ngIf="interpretation.projected"> · {{t('monomeri.dodecatemoria')}}</ng-container></strong><p>{{interpretation.text}}</p></div>
-          <a class="star-card-link" [href]="'https://virgostars.it/stella/' + item.star.id + '/' + item.star.name.toLowerCase()"
+          <small class="star-card-convention" *ngIf="item.star.hipparcos">HIP {{item.star.id}} · Hp · {{locale==='it' ? 'Posizione approssimata' : 'Approximate position'}}</small>
+          <a *ngIf="!item.star.hipparcos" class="star-card-link" [href]="'https://virgostars.it/stella/' + item.star.id + '/' + item.star.name.toLowerCase()"
             target="_blank" rel="noopener noreferrer" (click)="openFixedStarPage($event, item.star.id)">{{t('stars.website')}} <span aria-hidden="true">↗</span></a>
           <small *ngIf="starLinkFailed" role="alert">{{t('stars.websiteFailed')}}</small>
         </article>

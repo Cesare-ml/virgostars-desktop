@@ -2,7 +2,12 @@
   [class.sky3d-no-atmosphere]="!showAtmosphere"
   [attr.aria-label]="word('title')">
   <div #viewport class="sky3d-viewport" tabindex="0" role="region"
-    [attr.aria-label]="word('skyHelp')" (keydown)="onKeyDown($event)"></div>
+    [attr.aria-label]="word('skyHelp')" (keydown)="onKeyDown($event)">
+    <canvas #skyCanvas aria-hidden="true"></canvas>
+    @for (label of starLabels; track label.name) {
+      <span class="sky3d-star-label" aria-hidden="true" [style.left.px]="label.x" [style.top.px]="label.y">{{label.name}}</span>
+    }
+  </div>
   <div class="sky3d-vignette" aria-hidden="true"></div>
 
   <header class="sky3d-header">
@@ -90,8 +95,9 @@
       </div>
     </details>
     <details class="sky3d-accordion sky3d-search-accordion">
-      <summary>{{word('findStar')}}</summary>
+      <summary>{{word('findStar')}}<span *ngIf="status==='ready'"> · {{starCount}}</span></summary>
       <div class="sky3d-search-content">
+        <p class="sky3d-star-no-match" *ngIf="status==='ready' && !starCount">{{word('noStars')}}</p>
         <label class="sky3d-star-search-label" for="sky3d-star-search">{{word('findStar')}}</label>
         <input id="sky3d-star-search" type="search" class="sky3d-star-search"
           autocomplete="off" spellcheck="false" maxlength="60" [value]="starQuery"
@@ -177,10 +183,10 @@
         <dt>{{word('constellation')}}</dt><dd>{{selection.point.constellation}}</dd>
       </div>
       <div *ngIf="selection.point.magnitude!==null">
-        <dt>{{word('starMagnitude')}}</dt><dd>{{selection.point.magnitude?.toFixed(2)}}</dd>
+        <dt>{{word('starMagnitude')}}{{selection.point.ephemerisSource==='Hipparcos I/311' ? ' Hp' : ''}}</dt><dd>{{selection.point.magnitude?.toFixed(2)}}</dd>
       </div>
       <div *ngIf="selection.point.catalogId!==null">
-        <dt>{{word('catalogId')}}</dt><dd>{{selection.point.catalogId}}</dd>
+        <dt>{{selection.point.ephemerisSource==='Hipparcos I/311' ? 'HIP' : word('catalogId')}}</dt><dd>{{selection.point.catalogId}}</dd>
       </div>
       <div *ngIf="selection.point.ephemerisSource">
         <dt>{{word('source')}}</dt><dd>{{selection.point.ephemerisSource}}</dd>

@@ -90,13 +90,16 @@ async function main() {
   const bundledCatalog=join(STAGE,'de441-release-catalog-v1.json');
   await putVerified(baseArchive,bundledBase,DOWNLOADS.de441.sha256,DOWNLOADS.de441.bytes);
   await putVerified(sourceCatalog,bundledCatalog,DOWNLOADS.catalog.sha256);
+  const stars=join(ROOT,'third-party','hipparcos','bright-stars.json');
+  await exactFile(stars,DOWNLOADS.stars.sha256);
   const manifest={
     schema:'virgostars.desktop.macos-public-data.v1',
-    note:'Base DE441 only: no bundled USNO Delta-T, Chiron SPK or private star catalog.',
+    note:'DE441 base and the public Hipparcos visual subset. See hipparcos-notice.md for credits and limitations.',
     coverage:{firstYear:1000,lastYear:2200},
     files:[
       {name:'de441-slice.eph',bytes:DOWNLOADS.de441.bytes,sha256:DOWNLOADS.de441.sha256},
-      {name:'de441-release-catalog-v1.json',sha256:DOWNLOADS.catalog.sha256}
+      {name:'de441-release-catalog-v1.json',sha256:DOWNLOADS.catalog.sha256},
+      {name:'fixed-stars.json',bytes:statSync(stars).size,sha256:DOWNLOADS.stars.sha256}
     ]
   };
   stableText(join(STAGE,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
@@ -106,6 +109,8 @@ async function main() {
       resources:{
         '../.local/ephemeris/de441-slice.eph':'ephemeris/de441-slice.eph',
         '../.local/ephemeris/de441-release-catalog-v1.json':'ephemeris/de441-release-catalog-v1.json',
+        '../third-party/hipparcos/bright-stars.json':'ephemeris/fixed-stars.json',
+        '../third-party/hipparcos/README.md':'ephemeris/hipparcos-notice.md',
         '../.local/ephemeris/manifest.json':'ephemeris/manifest.json'
       }
     }

@@ -3,13 +3,27 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {
   clampedSkyFov,fisheyeBlend,normalizePitch,
-  skyCameraFrame,skyFisheyeWorldRay,skyLensTheta,skyWorldVector,
+  skyCameraFrame,skyFisheyeWorldRay,skyLensTheta,skyWorldVector,skyScreenPoint,
   SKY_FISHEYE_START_DEG,SKY_FOV_MIN_DEG,SKY_FOV_MAX_DEG,
 } from '../src/app/sky-dome-projection.ts';
 
 const near=(v,w,tolerance=1e-10)=>
   assert.ok(Math.abs(v-w)<=tolerance,`expected ${v} ~ ${w} (tolerance ${tolerance})`);
 const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+test('upright labels and picked rays agree across lens changes, zenith and narrow views',()=>{
+  for(const fov of [28,75,85,87,100,119,120,200,220])for(const aspect of [0.85,1.6,2.1]){
+    for(const frame of [skyCameraFrame(130,16),skyCameraFrame(5,90),skyCameraFrame(22,-111)]){
+      for(const [x,y] of [[0,0],[.5,-.4],[-.7,.45]]){
+        const ray=skyFisheyeWorldRay(x,y,aspect,fov,frame);
+        if(!ray)continue;
+        const screen=skyScreenPoint(ray,aspect,fov,frame);
+        near(screen.x,x,0.00002);near(screen.y,y,0.00002);
+      }
+    }
+  }
+  const frame=skyCameraFrame(180,0);
+  assert.equal(skyScreenPoint(frame.back,1,75,frame),null);
+});
 const cross=(a,b)=>({
   x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x,
 });

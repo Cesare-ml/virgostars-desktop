@@ -116,6 +116,7 @@ pub struct ChartResponseV1 {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FixedStarV1 {
+    pub hipparcos:bool,
     pub id: u32, pub name: String, pub longitude_deg: f64, pub latitude_deg: f64,
     pub magnitude: Option<f64>, pub true_altitude_deg: f64, pub azimuth_south_west_deg: f64,
     pub approximate:bool,

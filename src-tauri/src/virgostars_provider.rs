@@ -137,6 +137,9 @@ fn data_paths(
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct FixedStarRecord {
+    // HIP identifiers are distinct from VirgoStars website IDs.
+    #[serde(default)]
+    hipparcos:bool,
     id:u32, name:String, magnitude:Option<f64>, epoch_tdb_jd:f64, ra_deg:Option<f64>, dec_deg:Option<f64>,
     pm_ra_mas_year:Option<f64>, pm_dec_mas_year:Option<f64>, parallax_mas:Option<f64>, radial_velocity_km_s:Option<f64>,
     approximate_ecliptic:Option<ApproximateEcliptic>,
@@ -414,14 +417,14 @@ fn fixed_stars_at(engine: &mut Engine, jd: f64, tt: f64, tdb: JulianDateTdb,
             let sidereal = match modern_sidereal {Some(value)=>value, None=>experimental_gast(jd,tt).map_err(|_| ProviderError)?};
             let armc = (sidereal.to_degrees()+longitude_deg).rem_euclid(360.0);
             // Hipparcos I/239 HIP 32349, ICRS J1991.25; radial velocity zero is assumed.
-            let sirius = FixedStarRecord {id:102, name:"Sirius".into(), magnitude:Some(-1.44), epoch_tdb_jd:2_448_349.0625,
+            let sirius = FixedStarRecord {id:102, hipparcos:false, name:"Sirius".into(), magnitude:Some(-1.44), epoch_tdb_jd:2_448_349.0625,
                 ra_deg:Some(101.28854105), dec_deg:Some(-16.71314306), pm_ra_mas_year:Some(-546.01), pm_dec_mas_year:Some(-1223.08),
                 parallax_mas:Some(379.21), radial_velocity_km_s:Some(0.0), approximate_ecliptic:None, constellation:Some("Canis Major".into()), interpretations:Default::default()};
             let catalog = engine.stars.clone().unwrap_or_else(|| vec![sirius]);
             if catalog.is_empty() { return Ok(None); }
             let mut output = Vec::with_capacity(catalog.len());
             for entry in catalog {
-                let mut approximate = long_term || entry.approximate_ecliptic.is_some();
+                let mut approximate = long_term || entry.approximate_ecliptic.is_some() || entry.hipparcos;
                 let (ra,dec,pmra,pmdec,parallax,rv) = if let Some(p) = &entry.approximate_ecliptic {
                     let Ok((ra,dec)) = ecliptic_to_equatorial(entry.epoch_tdb_jd,p.longitude_deg,p.latitude_deg) else {continue;};
                     // Distance and motion unavailable in the source: an explicitly approximate distant fixed direction.
@@ -450,7 +453,7 @@ fn fixed_stars_at(engine: &mut Engine, jd: f64, tt: f64, tdb: JulianDateTdb,
                 } else { ecliptic_to_equatorial(tt, star.longitude_deg, star.latitude_deg).ok() };
                 let Some((ra, dec)) = equatorial else { continue; };
                 let Ok(horizontal) = equatorial_to_horizontal(ra, dec, armc, latitude_deg) else { continue; };
-                output.push(FixedStarV1 {id:entry.id, name:entry.name, longitude_deg:star.longitude_deg,
+                output.push(FixedStarV1 {id:entry.id, hipparcos:entry.hipparcos, name:entry.name, longitude_deg:star.longitude_deg,
                     latitude_deg:star.latitude_deg, magnitude:entry.magnitude, true_altitude_deg:horizontal.true_altitude_deg, approximate,
                     azimuth_south_west_deg:(horizontal.azimuth_north_east_deg + 180.0).rem_euclid(360.0), constellation:entry.constellation, interpretations:entry.interpretations});
             }

@@ -446,7 +446,7 @@ fn from_chart(calculated:chart_calculation::ChartResponseV1,lat_micro:i32) -> Sk
             right_ascension_deg:star_ra,declination_deg:star_dec,
             distance_au:None,longitude_speed_deg_per_day:None,
             constellation:s.constellation,catalog_id:Some(s.id),
-            ephemeris_source:None,
+            ephemeris_source:s.hipparcos.then(||"Hipparcos I/311".to_owned()),
         }
     }).collect();
     SkyDomeV1 {
@@ -489,6 +489,44 @@ pub fn calculate_sky_dome(request:ChartRequestV1) -> SkyDomeV1 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(feature = "virgostars-ephemeris")]
+    #[ignore = "run alone against the application resources from the Mac disk image"]
+    fn packaged_hipparcos_chart_and_sky() {
+        let resources = std::path::PathBuf::from(std::env::var_os("VIRGOSTARS_TEST_RESOURCES").unwrap());
+        let local = tempfile::tempdir().unwrap();
+        for key in ["VIRGOSTARS_FIXED_STARS", "VIRGOSTARS_DE441_PATH", "VIRGOSTARS_USNO_DIR"] {
+            assert!(std::env::var_os(key).is_none(), "must use bundled data only");
+        }
+        crate::virgostars_provider::configure(local.path().to_owned(), Some(resources));
+        let request = ChartRequestV1 {
+            protocol_version:1, utc_iso:"2026-12-15T21:00:00.000Z".into(),
+            lat_micro:41_900_000, lng_micro:12_500_000,
+            include_solar_events:false, include_previous_new_moon:false, include_fixed_stars:true,
+        };
+        let chart = chart_calculation::calculate_chart(request.clone());
+        assert_eq!(chart.status, "ok");
+        let stars = chart.fixed_stars.as_ref().unwrap();
+        assert_eq!(stars.len(), 971);
+        assert!(stars.iter().all(|s| s.approximate && s.hipparcos && s.interpretations.is_empty()));
+        let sky = calculate_sky_dome(ChartRequestV1 {include_fixed_stars:false, ..request});
+        assert_eq!(sky.status, "ok");
+        assert_eq!(sky.stars.len(), stars.len());
+        for (hip, name) in [(32349, "Sirius"), (49669, "Regulus"), (91262, "Vega"), (11767, "Polaris")] {
+            let point = sky.stars.iter().find(|p| p.catalog_id == Some(hip)).unwrap();
+            assert_eq!(point.id, name);
+            assert_eq!(point.ephemeris_source.as_deref(), Some("Hipparcos I/311"));
+            assert!(point.altitude_deg.is_finite() && (0.0..360.0).contains(&point.azimuth_north_east_deg));
+            let star = stars.iter().find(|s| s.id == hip).unwrap();
+            assert_eq!(point.ecliptic_longitude_deg, Some(star.longitude_deg));
+        }
+        if let Some(output) = std::env::var_os("VIRGOSTARS_TEST_OUTPUT") {
+            let path = std::path::PathBuf::from(output);
+            std::fs::write(path.join("sky.json"), serde_json::to_vec(&sky).unwrap()).unwrap();
+            std::fs::write(path.join("chart.json"), serde_json::to_vec(&chart).unwrap()).unwrap();
+        }
+    }
+
     #[test]
     #[cfg(feature = "virgostars-ephemeris")]
     #[ignore = "requires the local DE441 slice and star catalog"]

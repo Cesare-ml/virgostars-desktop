@@ -10,6 +10,7 @@ import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {macTarget, parseBuildOptions, PINNED, releaseCredentialsPresent, DOWNLOADS} from './release-common.mjs';
 import {EVENT_ARCHIVE_SHA256} from '../prepare-local-event-archive.mjs';
+import {withLocalOwnerFeatures} from '../local-owner-features.mjs';
 
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PARENT=dirname(ROOT);
@@ -93,17 +94,7 @@ async function main() {
   command('npm',['run','demo:pack'],charts);
   command('npm',['ci']);
   command('npm',['run','verify:version']);
-  // Run the COMPLETE suite for visibility. For this isolated, unsigned v0.0.6
-  // snapshot only, allow a DMG smoke build despite pre-existing test failures.
-  // The official release flow always fails closed and does not accept this flag.
-  let snapshotHasFailedTests=false;
-  try {
-    command('npm',['test']);
-  } catch (error) {
-    if (process.env.VIRGOSTARS_MAC_SNAPSHOT_TEST_ONLY !== '1' || OPTIONS.release) throw error;
-    snapshotHasFailedTests=true;
-    log('WARNING: pre-release macOS snapshot has FAILED tests. Building an UNSIGNED DIAGNOSTIC DMG ONLY; never distribute this as a verified release.');
-  }
+  command('npm',['test']);
   command('npm',['run','verify:ipc']);
   log('Staging independently hashed city data and public DE441 base');
   command(process.execPath,['scripts/mac/prepare-public-data.mjs']);
@@ -124,15 +115,16 @@ async function main() {
   log('Auditing platform-specific native and frontend license notices');
   command(process.execPath,['scripts/ephemeris/prepare-release-notices.mjs','--target',TARGET]);
   log('Building native macOS application and DMG');
-  const tauriArgs=OPTIONS.original?
-    ['scripts/run-tauri-with-local-stars.mjs','build']:
-    [join(ROOT,'node_modules','@tauri-apps','cli','tauri.js'),'build'];
+  // Keep the Mac account feature selection independent of any private local data.
+  const tauriArgs=[join(ROOT,'node_modules','@tauri-apps','cli','tauri.js'),
+    ...(OPTIONS.original?withLocalOwnerFeatures(['build']):['build'])];
   tauriArgs.push('--bundles','app,dmg','--config','src-tauri/tauri.macos.conf.json',
     '--config','.local/places/tauri-places.conf.json',
     '--config','.local/ephemeris/tauri-ephemeris.conf.json',
     '--config','.local/event-ephemeris/tauri-events.conf.json',
     '--config','.local/release-licenses/tauri-license.conf.json');
   const environment={...process.env,VIRGOSTARS_DE441_CATALOG_SHA256:DOWNLOADS.catalog.sha256};
+  delete environment.VIRGOSTARS_EMBED_PRIVATE_STARS;
   if(!OPTIONS.release) {
     environment.APPLE_SIGNING_IDENTITY='-'; // ad-hoc for local test, not a notarized release.
     delete environment.APPLE_ID;
@@ -149,6 +141,10 @@ async function main() {
     'Expected exactly one DMG for this version and one .app; inspect stale bundle outputs');
   const dmg=join(dmgDir,dmgs[0]), app=join(appDir,apps[0]);
   command('hdiutil',['verify',dmg]);
+  const dataDir=join(app,'Contents','Resources','ephemeris');
+  check(await digest(join(dataDir,'fixed-stars.json'))===DOWNLOADS.stars.sha256,
+    'Missing or altered Hipparcos star catalogue in macOS application');
+  check(statSync(join(dataDir,'hipparcos-notice.md')).size>0,'Missing Hipparcos credits');
   if(OPTIONS.release) {
     command('codesign',['--verify','--deep','--strict','--verbose=2',app]);
     command('xcrun',['stapler','validate',dmg]);
@@ -167,11 +163,12 @@ async function main() {
     nativeTarget:TARGET,
     dependencyCommits:PINNED,
     artwork:OPTIONS.original?(OPTIONS.release?'rights-cleared-original':'original-uncleared'):'synthetic',
-    datasets:{cityArchiveSha256:DOWNLOADS.cities.sha256,de441BaseSha256:DOWNLOADS.de441.sha256,eventArchiveSha256:EVENT_ARCHIVE_SHA256},
+    datasets:{cityArchiveSha256:DOWNLOADS.cities.sha256,de441BaseSha256:DOWNLOADS.de441.sha256,eventArchiveSha256:EVENT_ARCHIVE_SHA256,
+      fixedStarsSha256:DOWNLOADS.stars.sha256,fixedStarsCount:DOWNLOADS.stars.count},
     signing:OPTIONS.release?'apple-developer-notarized':'ad-hoc',
     releaseEligible:OPTIONS.release,
     artifacts:[{file:filename,sha256:sum,bytes:statSync(finalPath).size}],
-    limitations:[...(snapshotHasFailedTests?['Full npm test suite failed on macOS. UNSIGNED DIAGNOSTIC ONLY, NOT FOR PUBLIC RELEASE.']:[]),
+    limitations:['Hipparcos visual subset with linear motion and assumed zero radial velocities',
       'No USNO Delta-T tables, Chiron SPK or optional private stellar catalog in public data stage',
       'macOS account, archive, graphics and updater behavior require a real-device acceptance test',
       'No updater macOS archive/manifest is produced by this first DMG pipeline']

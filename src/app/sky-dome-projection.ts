@@ -108,6 +108,35 @@ export function skyLensTheta(radius:number,fovDeg:number):number|null {
   return Number.isFinite(theta)&&theta>=0&&theta<=Math.PI?theta:null;
 }
 
+/** Project a unit sky direction through the same lens as the GPU and picking.
+ * The short bisection is needed only in the perspective/fisheye crossfade.
+ */
+export function skyScreenPoint(point:SkyVector3,aspect:number,fov:number,frame:SkyCameraFrame):{x:number;y:number}|null {
+  if(!(aspect>0)||!Number.isFinite(aspect)||!Number.isFinite(fov)||fov<SKY_FOV_MIN_DEG||fov>SKY_FOV_MAX_DEG)return null;
+  const dot=(a:SkyVector3)=>a.x*point.x+a.y*point.y+a.z*point.z;
+  const x=dot(frame.right),y=dot(frame.up),z=-dot(frame.back),r=Math.hypot(x,y);
+  if(!Number.isFinite(r)||!Number.isFinite(z))return null;
+  if(r<1e-10)return z>0?{x:0,y:0}:null;
+  const theta=Math.atan2(r,z);
+  let radius:number;
+  if(fov<=SKY_FISHEYE_START_DEG){
+    if(z<=0)return null;
+    radius=r/(z*Math.tan(fov*RAD/2));
+  }else if(fov>=SKY_FISHEYE_FULL_DEG){
+    radius=theta/(fov*RAD/2);
+  }else{
+    let lo=0,hi=Math.hypot(aspect,1);
+    if((skyLensTheta(hi,fov)??Math.PI)<theta)return null;
+    for(let i=0;i<18;i++){
+      const mid=(lo+hi)/2;
+      if((skyLensTheta(mid,fov)??Math.PI)<theta)lo=mid;else hi=mid;
+    }
+    radius=(lo+hi)/2;
+  }
+  const ndc={x:x*radius/(r*aspect),y:y*radius/r};
+  return Math.abs(ndc.x)<=1&&Math.abs(ndc.y)<=1?ndc:null;
+}
+
 /** Inverse screen->sky for raycasting in the all-sky renderer. */
 export function skyFisheyeWorldRay(
   ndcX:number,ndcY:number,aspect:number,fovDeg:number,frame:SkyCameraFrame,

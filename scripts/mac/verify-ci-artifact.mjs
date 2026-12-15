@@ -21,6 +21,8 @@ export function validateCiReport(report, {version, arch, commit}) {
       report.datasets?.cityArchiveSha256!==DOWNLOADS.cities.sha256 ||
       report.datasets?.de441BaseSha256!==DOWNLOADS.de441.sha256 ||
       report.datasets?.eventArchiveSha256!==EVENT_ARCHIVE_SHA256 ||
+      report.datasets?.fixedStarsSha256!==DOWNLOADS.stars.sha256 ||
+      report.datasets?.fixedStarsCount!==DOWNLOADS.stars.count ||
       !Array.isArray(report.artifacts) || report.artifacts.length!==1 ||
       report.artifacts[0]?.file!==expected ||
       !/^[a-f0-9]{64}$/.test(report.artifacts[0]?.sha256??'') ||

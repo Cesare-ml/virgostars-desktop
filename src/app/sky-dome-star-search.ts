@@ -11,7 +11,9 @@ export function findSkyStars(stars:readonly SkyDomePoint[],query:string,limit=8)
   if(typeof query!=='string'||query.length>80||!Number.isSafeInteger(limit)||limit<1||limit>32)return [];
   const wanted=fold(query);
   if(wanted.length<2||wanted.length>60)return [];
-  const candidates=stars.filter(star=>typeof star.id==='string' && fold(star.id).includes(wanted));
+  const hip=wanted.match(/^hip\s*([0-9]+)$/)?.[1];
+  const candidates=stars.filter(star=>typeof star.id==='string' && (fold(star.id).includes(wanted) ||
+    (hip!==undefined && star.ephemerisSource==='Hipparcos I/311' && String(star.catalogId)===hip)));
   return candidates
     .sort((a,b)=>{
       const aName=fold(a.id),bName=fold(b.id);

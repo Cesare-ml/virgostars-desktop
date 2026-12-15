@@ -1,5 +1,23 @@
 # VirgoStars Desktop — build macOS con un collaboratore
 
+## Anteprima macOS 0.0.7
+
+Rispetto alla 0.0.6, la build include un [catalogo pubblico di 971 stelle](../third-party/hipparcos/README.md)
+con magnitudini Hp e posizioni approssimate. La ruota mostra i contatti attivi.
+Nel Cielo 3D si può cercare per nome oppure per identificativo, ad esempio
+`HIP 32349`. I codici HIP non sono identificativi del sito. I testi privati
+restano esclusi. La configurazione esplicita di un catalogo esterno conserva
+la precedenza sui dati inclusi.
+
+La procedura manuale controlla l'hash del catalogo nell'app, monta il DMG in
+sola lettura e prova i comandi nativi e i decodificatori della ruota e del
+cielo sui dati del pacchetto, con cartella utente temporanea. Usa una cartella
+di build pulita, perché il manifest dei dati e la revisione di Charts sono
+cambiati. I test sono bloccanti. Sul Mac controllare anche il cambio monitor,
+lo zoom con trackpad, la ricerca di Sirius, il clic al centro e il passaggio
+tra prospettiva e vista sferica. La build manuale produce ancora due DMG
+con firma ad hoc, senza notarizzazione o aggiornamento automatico.
+
 Stato: percorso **preparato nel sorgente, non ancora convalidato su un Mac**. Una GitHub Action è autorizzata esclusivamente per la **build manuale** dei DMG di prova, senza pubblicazioni automatiche. Nessuna notarizzazione o funzionalità macOS è dichiarata convalidata. Le release rimangono una decisione del maintainer.
 
 ## Senza un Mac: compilazione con GitHub Actions (solo manuale)

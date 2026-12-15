@@ -10,7 +10,7 @@ import {validOverlay, type SkyOverlayPolyline} from './sky-dome-geometry';
 import {SkyDomeLens} from './sky-dome-fisheye';
 import {
   clampedSkyFov, normalizePitch, skyCameraFrame, skyFisheyeWorldRay,
-  skyWorldVector, SKY_FISHEYE_START_DEG,
+  skyScreenPoint, skyWorldVector, SKY_FISHEYE_START_DEG,
 } from './sky-dome-projection';
 import {celestialGlyphUrl, zodiacGlyphUrl} from './astrological-glyphs';
 import {planetAccent, skyLightFromSun, starAppearance, labeledCatalogStars, type SkyLight} from './sky-dome-visuals';
@@ -147,12 +147,15 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
   @Output() closed=new EventEmitter<void>();
   @Output() settingsRequested=new EventEmitter<void>();
   @ViewChild('viewport',{static:true}) private viewport!:ElementRef<HTMLDivElement>;
+  @ViewChild('skyCanvas',{static:true}) private skyCanvas!:ElementRef<HTMLCanvasElement>;
   private readonly cd=inject(ChangeDetectorRef);
   private scene:THREE.Scene|null=null;
   private camera:THREE.PerspectiveCamera|null=null;
   private renderer:THREE.WebGLRenderer|null=null;
   private skyLens:SkyDomeLens|null=null;
   private observer:ResizeObserver|null=null;
+  private resolution:MediaQueryList|null=null;
+  private pinchFov:number|null=null;
   private frame=0;
   private generation=0;
   private destroyed=false;
@@ -197,6 +200,8 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
   showGround=false;
   showStars=true;
   showStarLabels=true;
+  private brightStars:readonly SkyDomePoint[]=[];
+  starLabels:{name:string;x:number;y:number}[]=[];
   showPlanets=true;
   starQuery='';
 
@@ -364,9 +369,10 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
       // Do not install a shared scene light: that cannot represent both
       // superior and inferior conjunctions at one observer viewpoint.
       this.camera=new THREE.PerspectiveCamera(75,1,0.1,180);
-      this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});
+      // Angular must own the canvas so scoped CSS sizes it in logical pixels.
+      // A dynamically appended canvas inherits its Retina backing size instead.
+      this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,canvas:this.skyCanvas.nativeElement,powerPreference:'low-power'});
       this.renderer.setClearColor(0x000000,0);
-      this.renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
       // Constrain the cubemap size to the GPU's actual capability, with
       // perspective fallback on devices that cannot support a cube target.
       const gl=this.renderer.getContext();
@@ -378,14 +384,16 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
       }else{
         this.fisheyeUnavailable=true;
       }
-      this.renderer.domElement.setAttribute('aria-hidden','true');
-      this.viewport.nativeElement.appendChild(this.renderer.domElement);
       this.renderer.domElement.addEventListener('pointerdown',this.pointerDown);
       this.renderer.domElement.addEventListener('pointermove',this.pointerMove);
       this.renderer.domElement.addEventListener('pointerup',this.pointerUp);
       this.renderer.domElement.addEventListener('pointercancel',this.pointerCancel);
       this.renderer.domElement.addEventListener('wheel',this.wheel,{passive:false});
+      this.renderer.domElement.addEventListener('gesturestart',this.pinchStart,{passive:false});
+      this.renderer.domElement.addEventListener('gesturechange',this.pinchChange,{passive:false});
+      this.renderer.domElement.addEventListener('gestureend',this.pinchEnd,{passive:false});
       this.renderer.domElement.addEventListener('webglcontextlost',this.contextLost);
+      this.renderer.domElement.addEventListener('webglcontextrestored',this.contextRestored);
       this.buildScaffold();
       this.buildCardinalLabels();
       this.buildEquator();
@@ -397,7 +405,7 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
       this.look(180,24);
       this.observer=new ResizeObserver(()=>this.resize());
       this.observer.observe(this.viewport.nativeElement);
-      this.resize();
+      this.watchResolution();
     }catch {
       this.webglFailed=true;
       this.status='webgl_error';
@@ -409,6 +417,7 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     ++this.generation;
     if(this.frame)cancelAnimationFrame(this.frame);
     this.observer?.disconnect();
+    this.resolution?.removeEventListener('change',this.watchResolution);
     const canvas=this.renderer?.domElement;
     if(canvas){
       canvas.removeEventListener('pointerdown',this.pointerDown);
@@ -416,8 +425,11 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
       canvas.removeEventListener('pointerup',this.pointerUp);
       canvas.removeEventListener('pointercancel',this.pointerCancel);
       canvas.removeEventListener('wheel',this.wheel);
+      canvas.removeEventListener('gesturestart',this.pinchStart);
+      canvas.removeEventListener('gesturechange',this.pinchChange);
+      canvas.removeEventListener('gestureend',this.pinchEnd);
       canvas.removeEventListener('webglcontextlost',this.contextLost);
-      canvas.remove();
+      canvas.removeEventListener('webglcontextrestored',this.contextRestored);
     }
     ++this.zodiacGeneration;
     ++this.markerGeneration;
@@ -652,7 +664,10 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
       const ctx=canvas.getContext('2d');
       if(!ctx)continue;
       ctx.fillStyle='rgba(12,38,37,.75)';
-      ctx.beginPath();ctx.roundRect(1,5,126,54,15);ctx.fill();
+      ctx.beginPath();
+      if(typeof ctx.roundRect==='function')ctx.roundRect(1,5,126,54,15);
+      else ctx.rect(1,5,126,54);
+      ctx.fill();
       ctx.strokeStyle='rgba(125,215,180,.55)';
       ctx.lineWidth=2;ctx.stroke();
       ctx.font='600 27px sans-serif';
@@ -777,23 +792,24 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     if(texture)this.portraitTextures.set(id,texture);
     return texture;
   }
-  private starNameTexture(name:string):THREE.CanvasTexture|null {
-    const canvas=document.createElement('canvas');
-    canvas.width=512;canvas.height=96;
-    const ctx=canvas.getContext('2d');
-    if(!ctx)return null;
-    const label=name.length>28?name.slice(0,27)+'…':name;
-    ctx.font='600 31px sans-serif';
-    ctx.textBaseline='middle';ctx.textAlign='left';
-    const width=Math.min(480,ctx.measureText(label).width+25);
-    ctx.fillStyle='rgba(8,18,34,.55)';
-    ctx.beginPath();ctx.roundRect(8,13,width,68,14);ctx.fill();
-    ctx.fillStyle='#e3e9fc';
-    ctx.shadowColor='rgba(70,105,180,.55)';ctx.shadowBlur=9;
-    ctx.fillText(label,20,48,455);
-    const texture=new THREE.CanvasTexture(canvas);
-    texture.colorSpace=THREE.SRGBColorSpace;
-    return texture;
+  // Keep the text upright and legible even when the all-sky lens warps the scene.
+  private positionStarLabels():void {
+    const camera=this.camera,frame=skyCameraFrame(this.yaw,this.pitch);
+    if(!camera||!frame)return;
+    const {clientWidth:w,clientHeight:h}=this.viewport.nativeElement;
+    const labels:typeof this.starLabels=[];
+    if(this.showStarLabels && this.showStars)for(const star of this.brightStars){
+      if(this.showGround && star.altitudeDeg<0)continue;
+      const vector=skyWorldVector(star.azimuthNorthEastDeg,star.altitudeDeg);
+      const p=vector && skyScreenPoint(vector,camera.aspect,camera.fov,frame);
+      if(!p)continue;
+      const x=(p.x+1)*w/2+9,y=(1-p.y)*h/2-9;
+      if(x+96>w||y<105||y>h-65||(x>w-350&&y<160))continue;
+      if(labels.some(other=>Math.abs(other.x-x)<97&&Math.abs(other.y-y)<20))continue;
+      labels.push({name:star.id,x,y});
+    }
+    this.starLabels=labels;
+    this.cd.markForCheck();
   }
   private buildMarkers():void {
     if(!this.scene)return;
@@ -808,6 +824,7 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     const group=new THREE.Group();
     this.targets=[];
     const data=this.data;
+    this.brightStars=data?labeledCatalogStars(data.stars):[];
     if(data){
       if(this.showPlanets){
         const loader=new THREE.TextureLoader();
@@ -924,16 +941,6 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
           group.add(dots);
           this.targets.push(dots);
         }
-        if(this.showStarLabels){
-          for(const star of labeledCatalogStars(data.stars)){
-            const texture=this.starNameTexture(star.id);
-            if(!texture)continue;
-            this.markerTextures.push(texture);
-            group.add(skyFacingPlane(texture,
-              this.vec(star.azimuthNorthEastDeg,star.altitudeDeg,99.2),
-              13,2.45,{anchorX:0.03,anchorY:0.5,opacity:0.89}));
-          }
-        }
       }
     }
     this.markerGroup=group;
@@ -954,7 +961,7 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
       case 'angles':this.showAngles=!this.showAngles;this.buildAngles();break;
       case 'ground':this.showGround=!this.showGround;break;
       case 'stars':this.showStars=!this.showStars;if(!this.showStars && this.selected?.kind==='star')this.selected=null;this.buildMarkers();break;
-      case 'starLabels':this.showStarLabels=!this.showStarLabels;this.buildMarkers();break;
+      case 'starLabels':this.showStarLabels=!this.showStarLabels;this.positionStarLabels();return;
       case 'planets':this.showPlanets=!this.showPlanets;if(!this.showPlanets && this.selected?.kind==='planet')this.selected=null;this.buildMarkers();break;
     }
     if(this.layerGroups.meridian)this.layerGroups.meridian.visible=this.showMeridian;
@@ -1021,12 +1028,25 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     }
     this.draw(false);
   }
+  private watchResolution=():void=>{
+    this.resolution?.removeEventListener('change',this.watchResolution);
+    if(this.destroyed)return;
+    this.resolution=window.matchMedia(`(resolution: ${window.devicePixelRatio||1}dppx)`);
+    this.resolution.addEventListener('change',this.watchResolution);
+    this.resize();
+  };
   private resize():void {
     if(!this.camera||!this.renderer)return;
     const w=Math.max(1,this.viewport.nativeElement.clientWidth);
     const h=Math.max(1,this.viewport.nativeElement.clientHeight);
+    // Keep multisampling bounded on external displays and when moving between displays.
+    const ratio=Math.min(2,window.devicePixelRatio||1,Math.sqrt(8_388_608/(w*h)));
+    const canvas=this.renderer.domElement;
+    if(canvas.width===Math.floor(w*ratio)&&canvas.height===Math.floor(h*ratio)&&
+      this.renderer.getPixelRatio()===ratio&&this.camera.aspect===w/h)return;
     this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w,h,false);this.draw(false);
+    this.renderer.setDrawingBufferSize(w,h,ratio);
+    this.draw(false);
   }
   private draw(sceneChanged=true):void {
     if(sceneChanged)this.skyLens?.invalidate();
@@ -1037,6 +1057,7 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
         try{
           if(this.skyLens)this.skyLens.render(this.renderer,this.scene,this.camera);
           else this.renderer.render(this.scene,this.camera);
+          this.positionStarLabels();
         }catch{
           if(this.skyLens){
             // A failed cube target or shader must not erase the ordinary sky.
@@ -1065,7 +1086,8 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
     const dx=event.clientX-this.pointer.lastX,dy=event.clientY-this.pointer.lastY;
     if(Math.abs(event.clientX-this.pointer.x)+Math.abs(event.clientY-this.pointer.y)>5)this.pointer.dragged=true;
     this.pointer.lastX=event.clientX;this.pointer.lastY=event.clientY;
-    this.look(this.yaw-dx*0.27,this.pitch+dy*0.27);
+    const scale=(this.camera?.fov??75)/Math.max(1,this.viewport.nativeElement.clientHeight);
+    this.look(this.yaw-dx*scale,this.pitch+dy*scale);
     this.cd.markForCheck();
   };
   private pointerUp=(event:PointerEvent):void=>{
@@ -1077,13 +1099,37 @@ export class SkyDomeComponent implements AfterViewInit,OnChanges,OnDestroy {
   private pointerCancel=():void=>{this.pointer=null;};
   private wheel=(event:WheelEvent):void=>{
     event.preventDefault();
-    if(!this.camera)return;
-    const step=(this.camera.fov>=110?8:5)*Math.sign(event.deltaY);
-    if(step!==0)this.adjustField(step);
+    if(!this.camera||this.pinchFov!==null||!Number.isFinite(event.deltaY)||!event.deltaY)return;
+    // Precision trackpads generate many small pixel deltas per gesture.
+    const unit=event.deltaMode===1?16:event.deltaMode===2?this.viewport.nativeElement.clientHeight:1;
+    const pixels=event.deltaY*unit*(event.ctrlKey?4:1);
+    this.adjustField(Math.max(-10,Math.min(10,pixels*0.05)));
     this.cd.markForCheck();
   };
+  private pinchStart=(event:Event):void=>{
+    event.preventDefault();
+    this.pointer=null;
+    this.pinchFov=this.camera?.fov??null;
+  };
+  private pinchChange=(event:Event):void=>{
+    event.preventDefault();
+    const scale=(event as Event & {scale?:number}).scale;
+    if(!this.camera||this.pinchFov===null||!scale||!Number.isFinite(scale)||scale<0)return;
+    this.adjustField(this.pinchFov/scale-this.camera.fov);
+    this.cd.markForCheck();
+  };
+  private pinchEnd=(event:Event):void=>{event.preventDefault();this.pinchFov=null;};
   private contextLost=(event:Event):void=>{
-    event.preventDefault();this.webglFailed=true;this.status='webgl_error';this.cd.markForCheck();
+    event.preventDefault();this.pointer=null;this.pinchFov=null;
+    this.webglFailed=true;this.status='webgl_error';this.cd.markForCheck();
+  };
+  private contextRestored=():void=>{
+    if(this.destroyed||!this.renderer)return;
+    this.webglFailed=false;
+    this.resize();
+    if(this.data){this.status='ready';this.draw();}
+    else void this.load();
+    this.cd.markForCheck();
   };
   private pick(event:PointerEvent):void {
     if(!this.camera||!this.renderer)return;

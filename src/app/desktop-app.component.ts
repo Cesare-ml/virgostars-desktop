@@ -1122,7 +1122,7 @@ export class DesktopAppComponent implements AfterViewInit, OnDestroy {
     this.fixedStarSelected = null;
     this.stageTools.nativeElement.scrollTop = 0;
     if (!this.fixedStarsEnabled) this.setFixedStarsAnimation(false);
-    if (this.fixedStarsEnabled) await this.loadFixedStars();
+    if (this.fixedStarsEnabled) await this.loadFixedStars(false);
     if (this.initialized) void this.draw();
     this.cd.markForCheck();
   }
@@ -1141,21 +1141,26 @@ export class DesktopAppComponent implements AfterViewInit, OnDestroy {
     }
     this.fixedStarsRepaint.start();
   }
-  private async loadFixedStars(): Promise<void> {
+  private async loadFixedStars(redraw=true): Promise<void> {
     const chart = this.activeChart;
     if (!chart || this.destroyed || !this.fixedStarsEnabled) return;
     const key = this.planetaryHourKey(chart);
-    if (this.fixedStarsResult?.key === key) return;
     const ticket = ++this.fixedStarsTicket;
+    // Returning to a cached chart must also supersede an in-flight request.
+    if (this.fixedStarsResult?.key === key) {
+      this.fixedStarsBusy = false; this.fixedStarsError = false;
+      return;
+    }
     this.fixedStarsBusy = true; this.fixedStarsError = false;
     const historical = chart.historical ?? chart.calculationHistorical;
     const result = historical ? await calculateHistoricalChart(historical, true) :
       await calculateChart({utcIso:chart.utcIso, latMicro:chart.latMicro, lngMicro:chart.lngMicro, includeFixedStars:true});
-    if (this.destroyed || ticket !== this.fixedStarsTicket || !this.activeChart || this.planetaryHourKey(this.activeChart) !== key) return;
+    if (this.destroyed || ticket !== this.fixedStarsTicket) return;
     this.fixedStarsBusy = false;
+    if (!this.activeChart || this.planetaryHourKey(this.activeChart) !== key) {this.cd.markForCheck();return;}
     if (result.kind !== 'ready' || !result.fixedStars?.length) { this.fixedStarsError = true; this.fixedStarsResult = null; }
     else this.fixedStarsResult = {key, stars:result.fixedStars};
-    if (this.initialized && this.fixedStarsEnabled) void this.draw();
+    if (redraw && this.initialized && this.fixedStarsEnabled) void this.draw();
     this.cd.markForCheck();
   }
   get fixedStarContacts(): readonly {star:FixedStarV1; conjunctions:readonly string[]; dodecatemoriaConjunctions:readonly string[]; axis:string | null; longitude:number}[] {
@@ -1173,7 +1178,8 @@ export class DesktopAppComponent implements AfterViewInit, OnDestroy {
     });
   }
   get selectedFixedStar(): ReturnType<DesktopAppComponent['fixedStarAt']> { return this.fixedStarAt(this.fixedStarSelected); }
-  private fixedStarAt(id:number | null) { return this.fixedStarContacts.find(item => item.star.id === id) ?? null; }
+  private fixedStarAt(id:number | null) { return id===null ? null : this.fixedStarContacts.find(item => item.star.id === id) ?? null; }
+  get loadedStarCount():number {return this.fixedStarsResult?.stars.length??0;}
   get fixedStarCatalogIsSample(): boolean {
     return this.fixedStarsResult?.stars.length === 1 && this.fixedStarsResult.stars[0].id === 102 &&
       Object.keys(this.fixedStarsResult.stars[0].interpretations).length === 0;

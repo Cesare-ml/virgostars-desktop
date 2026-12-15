@@ -8,6 +8,35 @@ const bundle=await build({stdin:{contents:["import '@angular/compiler';",
   resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const {DesktopAppComponent,SkyDomeComponent}=await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
+test('Retina uses a separate drawing buffer and the CSS viewport aspect at 1x and 2x',()=>{
+  const viewer=Object.create(SkyDomeComponent.prototype);
+  const original=globalThis.window;
+  const calls=[];
+  Object.assign(viewer,{viewport:{nativeElement:{clientWidth:941,clientHeight:643}},
+    camera:{updateProjectionMatrix(){}},draw(){},
+    renderer:{domElement:{},setDrawingBufferSize(...args){calls.push(args);}}});
+  try {
+    for (const scale of [1,2,3]) {
+      globalThis.window={devicePixelRatio:scale};
+      viewer.resize();
+      assert.equal(viewer.camera.aspect,941/643);
+      assert.deepEqual(calls.at(-1),[941,643,Math.min(2,scale)]);
+    }
+  } finally {if(original===undefined)delete globalThis.window;else globalThis.window=original;}
+});
+
+test('returning to a cached star chart cancels the later pending chart and clears busy',async()=>{
+  const app=Object.create(DesktopAppComponent.prototype);
+  const chart={id:1,utcIso:'2026-12-15T21:00:00.000Z',timeZone:'UTC',latMicro:1,lngMicro:2};
+  Object.defineProperty(app,'activeChart',{value:chart});
+  Object.assign(app,{fixedStarsEnabled:true,fixedStarsBusy:true,fixedStarsTicket:2,
+    fixedStarsResult:{key:app.planetaryHourKey(chart),stars:[{id:1}]},destroyed:false});
+  await app.loadFixedStars();
+  assert.equal(app.fixedStarsTicket,3);
+  assert.equal(app.fixedStarsBusy,false);
+  assert.equal(app.loadedStarCount,1);
+});
+
 test('opening 3D navigation keeps the selected location and steps the local clock',()=>{
   const app=Object.create(DesktopAppComponent.prototype);
   const chart={id:1,utcIso:'2026-05-12T12:00:00.000Z',timeZone:'Europe/Rome',latMicro:41000000,lngMicro:12000000,placeName:'Luogo fittizio'};
